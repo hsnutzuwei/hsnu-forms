@@ -14,6 +14,8 @@
 .map-link:hover{background:#ddecf4;color:#133e58}.map-link:focus-visible{outline:3px solid #78bad9;outline-offset:2px}
 @media(max-width:600px){.header-actions{gap:6px}.map-link{font-size:11px;padding:7px 9px}}
 .entry-grid{table-layout:fixed;min-width:740px!important}.entry-grid textarea{min-height:46px;resize:vertical;font-size:14px}.entry-grid input,.entry-grid select{font-size:14px}.entry-grid td{vertical-align:middle}
+/* 2026.12 修正：電腦版左側面板較窄時，入校名單改為自動縮放，備註欄完整顯示，不需橫向捲動 */
+@media(min-width:601px){.rowscroll .entry-grid{min-width:0!important;width:100%}.entry-grid col:nth-child(1){width:30px!important}.entry-grid col:nth-child(2){width:74px!important}.entry-grid col:nth-child(3),.entry-grid col:nth-child(4){width:54px!important}.entry-grid col:nth-child(5){width:24%!important}.entry-grid col:nth-child(6){width:auto!important}.entry-grid td{padding:4px 3px}.entry-grid select{padding:7px 2px}.entry-grid textarea{min-height:44px;padding:7px 8px}}
 
 @media(max-width:600px){
  .entry-grid{display:block;min-width:0!important;width:100%;border:0;overflow:visible}
@@ -27,6 +29,8 @@
  .entry-grid td:nth-child(5)::before{content:'姓名'}.entry-grid td:nth-child(6)::before{content:'備註／車號'}
  .entry-grid textarea{min-height:64px}.entry-grid input,.entry-grid select{padding:9px;font-size:14px}
 }
+
+.hsnu-family{background:#0f2236;color:#9fb8cc;font:12.5px/1 -apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}.hsnu-family .hf-in{max-width:1200px;margin:0 auto;padding:0 20px;display:flex;align-items:center;gap:2px;height:34px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}.hsnu-family .hf-in::-webkit-scrollbar{display:none}.hsnu-family .hf-label{margin-right:10px;letter-spacing:.06em}.hsnu-family a{color:#dbe8f3;text-decoration:none;padding:6px 10px;border-radius:6px}.hsnu-family a:hover{background:rgba(255,255,255,.08);color:#fff}.hsnu-family a[aria-current]{color:#fff;font-weight:700;box-shadow:inset 0 -2px 0 #8fc8f2;border-radius:0}@media(max-width:520px){.hsnu-family .hf-label{display:none}.hsnu-family .hf-in{padding:0 10px}}
 </style>
 <script>
 /* JSZip MIT licensed, local bundled copy; no external connections. */
@@ -46,7 +50,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 </script>
 </head>
 <body>
-<header><div class="brand"><div class="logo">附</div><div><h1>師大附中｜校園行政表單中心</h1><small>國立臺灣師範大學附屬高級中學 · 表單填寫與列印</small></div></div><div class="header-actions"><a class="map-link" href="https://hsnu-campus-map.vercel.app/" rel="noopener noreferrer" target="_blank" title="開啟師大附中校園地圖">🗺️ 師大附中校園地圖 ↗</a><div class="version">Word 試用版 v3.3 · 2026.11</div></div></header>
+<nav class="hsnu-family" aria-label="附中數位服務"><div class="hf-in"><span class="hf-label">附中數位服務</span><a href="https://hsnuschool.github.io/">數位百寶箱</a><a href="https://hsnutzuwei.github.io/hsnu-forms/" aria-current="page">行政表單中心</a><a href="https://hsnu-campus-map.vercel.app/">校園導覽地圖</a></div></nav><header><div class="brand"><div class="logo">附</div><div><h1>師大附中｜校園行政表單中心</h1><small>國立臺灣師範大學附屬高級中學 · 表單填寫與列印</small></div></div><div class="header-actions"><a class="map-link" href="https://hsnu-campus-map.vercel.app/" rel="noopener noreferrer" target="_blank" title="開啟師大附中校園地圖">🗺️ 師大附中校園地圖 ↗</a><div class="version">Word 試用版 v3.3 · 2026.11</div></div></header>
 <main class="shell"><div class="hero"><div><h2>數位化線上填寫行政表單系統</h2><p>保留學校原本的格式、直式欄位及核章流程。填寫一次，即可下載可編輯 Word，再由 Word 列印。</p></div><div class="privacy">🔒 資料只在這個瀏覽器處理，不上傳伺服器；<br>沒有帳號或自動儲存。</div></div>
 <div class="workspace"><section aria-label="表單填寫" class="panel"><div class="panelhead"><h3>選擇表單</h3><p>目前有五張表單，可下載可編輯 Word 或領據 Excel</p></div><div class="formswitch"><button class="choice active" data-form="fieldtrip" type="button">校外教學參觀活動申請表<small>雙聯 · 日期自動帶星期</small></button><button class="choice" data-form="course" type="button">教師請假課務處理單<small>課務調整 · 代課安排</small></button><button class="choice" data-form="guest" type="button">外賓臨時停車申請<small>車主 · 車號 · 停車日期</small></button><button class="choice" data-form="entry" type="button">入校申請<small>多人名單 · 車號備註</small></button><button class="choice" data-form="receipt" type="button">講師領據／印領清冊<small>上下同步 · 可編輯 Excel</small></button></div><form autocomplete="off" id="entryForm"><div class="editor" id="editor"></div><div class="actions"><button class="btn primary" id="docx" type="button">↓ 下載可編輯 Word</button><button class="btn ghost" id="clear" type="button">清空本張表單</button><button class="btn ghost" id="downloadDraft" type="button">↓ 儲存草稿</button></div><div class="info">只提供可編輯 Word（保留原表格與文字）；請以電腦版 Word 開啟，確認版面後列印。簽章與核章請依學校現行程序辦理。</div></form></section>
 <section class="panel"><div class="previewhead"><h3>填寫位置示意預覽</h3><span id="previewname">校外教學參觀活動申請表 · 雙聯</span></div><div class="previewbody"><div class="paperholder"><canvas aria-label="可列印表單的預覽" id="preview" role="img"></canvas></div><div class="help">放大：可使用瀏覽器的縮放功能。列印前請檢查課程、日期和文字是否都在格內；簽章欄保留空白。右側為填寫示意預覽，實際輸出以 Word 原版表格為準；正式使用前須確認版面。</div></div><div class="toolbar"><button class="btn" id="previewZoom" type="button">放大預覽</button><button class="btn" id="uploadDraft" type="button">↑ 載入草稿</button><input accept="application/json,.json" class="hidden" id="fileDraft" type="file"/></div></section></div>
