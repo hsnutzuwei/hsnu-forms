@@ -628,6 +628,9 @@ EMBED.rewardDoc='UEsDBBQABgAIAAAAIQBTfiLzhAEAAKwGAAATAAgCW0NvbnRlbnRfVHlwZXNdLnh
 FORMS.reward={name:'學科小老師獎勵表',source:'rewardDoc',img:'rewardImg',pw:595.28,ph:841.89};
 const REWARD_TITLE2='學科小老師獎勵表';
 const REWARD_NOTES=['備註:','1.本表請由學科老師填寫完後，簽名後再送回學務處生輔組。','2.高三老師請於115年12月14日前完成。','3.高一、二老師請於116年1月5日前完成。','4.輸入獎勵事由時，請輸入「擔任科目名稱＋小老師＋具體表現」(ex:國文小老師表現優良)，請不要只有輸入:「小老師」表現優良','5.本單僅適用小老師獎勵，其他表現優良但非小老師的同學請填一般獎勵表。'].join('\n');
+const REWARD_NOTES_GENERIC=['備註:','1.本表請由老師填寫完後，簽名後再送回學務處生輔組。','2.高三老師請於115年12月14日前完成。','3.高一、二老師請於116年1月5日前完成。','4.輸入獎勵事由時，請寫出具體表現（ex:美術術科表現優異），不要只寫「表現優良」。'].join('\n');
+const REWARD_NOTES_ARTS=REWARD_NOTES.replace('學科老師','術科老師');
+const REWARD_PRESETS={'學科小老師獎勵表':{notes:REWARD_NOTES,reasonTpl:'擔任{科目}小老師表現優異'},'術科小老師獎勵表':{notes:REWARD_NOTES_ARTS,reasonTpl:'擔任{科目}小老師表現優異'},'一般獎勵表':{notes:REWARD_NOTES_GENERIC,reasonTpl:'{科目}課堂表現優良'}};
 const REWARD_KINDS=['嘉獎一支','嘉獎二支','小功一支','小功二支','大功一支','大功二支'];
 function rewardTerm(){const m=TODAY.getMonth()+1;return m>=8?{sy:String(rocNow),sem:'1'}:m===1?{sy:String(rocNow-1),sem:'1'}:{sy:String(rocNow-1),sem:'2'};}
 function initialReward(){const t=rewardTerm();return {schoolYear:t.sy,semester:t.sem,year:String(rocNow),month:String(TODAY.getMonth()+1),day:String(TODAY.getDate()),subject:'美術',reasonTpl:'擔任{科目}小老師表現優異',kind:'嘉獎一支',title2:REWARD_TITLE2,notes:REWARD_NOTES,paste:'',rows:Array.from({length:6},()=>({cls:'',seat:'',name:'',reason:'',kind:''}))};}
@@ -637,11 +640,11 @@ function rewardFilled(v=model.reward){return v.rows.filter(r=>[r.cls,r.seat,r.na
 function rewardRowValues(r,v=model.reward){return [r.cls,r.seat,r.name,r.reason||rewardDefaultReason(v),r.kind||v.kind];}
 function rewardEditor(){const v=model.reward,def=rewardDefaultReason(v);
  const opt=(list,val,blank)=>(blank?[`<option value="" ${!val?'selected':''}>${enc(blank)}</option>`]:[]).concat(list.map(k=>`<option value="${enc(k)}" ${k===val?'selected':''}>${enc(k)}</option>`)).join('');
- const basic=block('基本資料',`<div class="fields three">${input('學年度','schoolYear',{ph:'115',max:3,inputMode:'numeric'})}${dropdown('學期','semester',['1','2'])}${input('科目','subject',{ph:'例：美術',max:10})}</div><div class="fields">${input('表單名稱（標題第二行）','title2',{full:true,max:30,ph:'例：學科小老師獎勵表、一般獎勵表'})}</div><div class="fields">${dateSelectors('','填表日期（表單右上角的年月日）',{noWeek:true})}</div>`,'學年度、學期會自動帶入本學期，也可以改成別的學年度、學期');
+ const basic=block('基本資料',`<div class="fields three">${input('學年度','schoolYear',{ph:'115',max:3,inputMode:'numeric'})}${dropdown('學期','semester',['1','2'])}${input('科目','subject',{ph:'例：美術',max:10})}</div><div class="fields">${input('表單名稱（標題第二行）','title2',{full:true,max:30,ph:'例：學科小老師獎勵表、術科獎勵表'})}</div><div style="display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px">${Object.keys(REWARD_PRESETS).map(k=>`<button type="button" class="btn ${v.title2===k?'primary':'ghost'}" data-reward="preset" data-k="${enc(k)}">${enc(k)}</button>`).join('')}</div><div class="note">點一下會一起換掉標題、預設事由和備註（備註、事由你自己改過的就不會被蓋掉）。</div><div class="fields">${dateSelectors('','填表日期（表單右上角的年月日）',{noWeek:true})}</div>`,'學年度、學期會自動帶入本學期，也可以改成別的學年度、學期');
  const preset=block('預設獎勵（每一列沒有另外選，就用這裡的設定）',`<div class="fields">${dropdown('預設獎勵種類','kind',REWARD_KINDS)}${input('預設獎勵事由（{科目} 會換成上面的科目）','reasonTpl',{full:true,max:40})}</div><div class="note">目前事由：<strong>${enc(def)}</strong>。學務處規定事由要寫「擔任科目名稱＋小老師＋具體表現」，不要只寫「小老師」。</div><div class="row-actions" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn ghost" data-reward="applyKind">每一列都改成預設種類</button><button type="button" class="btn ghost" data-reward="applyReason">每一列都改成預設事由</button></div>`);
  const paste=block('快速貼上名單（選填）',`<div class="formfield full"><label>一行一位：從 Excel 複製「班級、座號、姓名」，或直接打「1684 5 王小明」「168405王小明」都可以；後面可加獎勵種類</label><textarea data-path="paste" rows="4" placeholder="1684	05	王小明&#10;1684	12	李小華	嘉獎二支">${enc(v.paste)}</textarea></div><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn" data-reward="paste">加入名單</button><button type="button" class="btn ghost" data-reward="pasteReplace">取代目前名單</button></div>`);
  const rows=block('獎勵名單',`<div class="rowscroll"><table class="gridtable"><thead><tr><th>#</th><th>班級</th><th>座號</th><th>姓名</th><th>獎勵事由</th><th>獎勵種類</th><th></th></tr></thead><tbody>${v.rows.map((r,i)=>`<tr><td>${i+1}</td><td><input aria-label="第${i+1}列班級" data-path="rows.${i}.cls" maxlength="8" value="${enc(r.cls)}" placeholder="1684" inputmode="numeric" style="min-width:58px"></td><td><input aria-label="第${i+1}列座號" data-path="rows.${i}.seat" maxlength="4" value="${enc(r.seat)}" inputmode="numeric" style="min-width:42px"></td><td><input aria-label="第${i+1}列姓名" data-path="rows.${i}.name" maxlength="12" value="${enc(r.name)}" style="min-width:76px"></td><td><input aria-label="第${i+1}列獎勵事由" data-path="rows.${i}.reason" maxlength="40" value="${enc(r.reason)}" placeholder="${enc(def)}" style="min-width:190px"></td><td><select aria-label="第${i+1}列獎勵種類" data-path="rows.${i}.kind">${opt(REWARD_KINDS,r.kind,'（預設）'+v.kind)}</select></td><td><button type="button" class="btn ghost" data-reward="del" data-i="${i}" aria-label="刪除第${i+1}列">✕</button></td></tr>`).join('')}</tbody></table></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" data-reward="add">＋ 新增一列</button><button type="button" class="btn ghost" data-reward="add5">＋ 新增 5 列</button></div><div class="note">事由、種類空白時自動用預設值。Word 會用學務處原表格填入；超過 11 位會自動增加表格列。</div>`);
- const notes=block('備註（可整段修改，一行一條）',`<div class="formfield full"><label>備註內容</label><textarea data-path="notes" rows="7">${enc(v.notes)}</textarea></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn ghost" data-reward="notesReset">恢復學務處原本的備註</button></div><div class="note">沒有修改時，Word 完全照學務處原檔（紅字、粗體都保留）；修改後會改成你寫的內容（一般字體）。例如截止日期、或不是小老師時改成一般獎勵的說明。</div>`);
+ const notes=block('備註（可整段修改，一行一條）',`<div class="formfield full"><label>備註內容</label><textarea data-path="notes" rows="7">${enc(v.notes)}</textarea></div><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn ghost" data-reward="notesReset">恢復這種表單的預設備註</button></div><div class="note">沒有修改時，Word 完全照學務處原檔（紅字、粗體都保留）；修改後會改成你寫的內容（一般字體）。例如截止日期、或不是小老師時改成一般獎勵的說明。</div>`);
  return basic+preset+paste+rows+notes;}
 function rewardParse(text){const out=[];const isKind=t=>REWARD_KINDS.find(k=>t.replace(/\s/g,'')===k||t.replace(/\s/g,'').includes(k));
  // 每一行可以是一位，也可以一行貼好幾位（每 3 格：班級、座號、姓名；種類可接在後面）
@@ -658,7 +661,8 @@ $('editor').addEventListener('click',e=>{const b=e.target.closest('[data-reward]
  else if(a==='del'){v.rows.splice(Number(b.dataset.i),1);if(!v.rows.length)v.rows.push({cls:'',seat:'',name:'',reason:'',kind:''});}
  else if(a==='applyKind')v.rows.forEach(r=>r.kind='');
  else if(a==='applyReason')v.rows.forEach(r=>r.reason='');
- else if(a==='notesReset')v.notes=REWARD_NOTES;
+ else if(a==='notesReset')v.notes=(REWARD_PRESETS[v.title2]||REWARD_PRESETS[REWARD_TITLE2]).notes;
+ else if(a==='preset'){const k=b.dataset.k,P=REWARD_PRESETS[k],isStock=x=>Object.values(REWARD_PRESETS).some(p=>p.notes===x),isStockR=x=>Object.values(REWARD_PRESETS).some(p=>p.reasonTpl===x);v.title2=k;if(isStock(v.notes))v.notes=P.notes;if(isStockR(v.reasonTpl))v.reasonTpl=P.reasonTpl;}
  else if(a==='paste'||a==='pasteReplace'){const list=rewardParse(v.paste);if(!list.length){toast('沒有讀到名單，請確認每行有班級、座號、姓名。');return;}const kept=a==='paste'?rewardFilled(v):[];v.rows=[...kept,...list];v.paste='';toast(`已加入 ${list.length} 位。`);}
  else return;
  refreshEditor();queuePaint();});
@@ -675,7 +679,7 @@ function paintRewardPreview(ctx){const v=model.reward,scale=ctx.canvas.width/FOR
  txt(v.title2||REWARD_TITLE2,(L+R)/2,top+31,16,'center','#000',false,R-L-8);
  txt(v.year&&v.month&&v.day?`${v.year} 年 ${v.month} 月 ${v.day} 日`:'_____年____月____日',R-5,top+51,14,'right');
  let N;
- if(v.notes===REWARD_NOTES)N=[[['備註:']],[['1.本表請由學科老師填寫完後，'],['簽名後','#e00000',true],['再送回學務處'],['生輔組','#e00000',true],['。']],[['2.高三老師請於115 年 12 月 14 日前完成。']],[['3.高一、二老師請於116 年 1 月 5 日前完成。']],[['4.輸入獎勵事由時，請輸入「擔任科目名稱＋小老師＋具體表現」']],[['(ex:國文小老師表現優良)'],['，請不要只有輸入:「小老師」',null,true],['表現優良']],[['5.'],['本單僅適用小老師獎勵',null,true],['，其他表現優良但非小老師的同學請填一']],[['般獎勵表。']]];
+ if(v.notes===REWARD_NOTES||v.notes===REWARD_NOTES_ARTS)N=[[['備註:']],[[`1.本表請由${v.notes===REWARD_NOTES_ARTS?'術科':'學科'}老師填寫完後，`],['簽名後','#e00000',true],['再送回學務處'],['生輔組','#e00000',true],['。']],[['2.高三老師請於115 年 12 月 14 日前完成。']],[['3.高一、二老師請於116 年 1 月 5 日前完成。']],[['4.輸入獎勵事由時，請輸入「擔任科目名稱＋小老師＋具體表現」']],[['(ex:國文小老師表現優良)'],['，請不要只有輸入:「小老師」',null,true],['表現優良']],[['5.'],['本單僅適用小老師獎勵',null,true],['，其他表現優良但非小老師的同學請填一']],[['般獎勵表。']]];
  else{N=[];ctx.font=`${S(14)}px ${font}`;for(const para of String(v.notes||'').split(/\r?\n/)){let ln='';for(const ch of para){if(ln&&ctx.measureText(ln+ch).width>S(R-L-10)){N.push([[ln]]);ln='';}ln+=ch;}N.push([[ln]]);}}
  const r1=r0+Math.max(4,N.length)*19+4,hd=r1+36;
  N.forEach((parts,i)=>rich(parts,L+5,r0+11.5+i*19,14,R-L-9));
@@ -695,7 +699,8 @@ function wordReward(doc){const v=model.reward,tbl=xmlDesc(doc,'tbl')[0];let rows
  const dp=head.find(p=>/_+\s*年/.test(xmlDesc(p,'t').map(t=>t.textContent).join('')))||head.at(-1);
  if(dp&&dp!==head[0])rewardSetPara(doc,dp,v.year&&v.month&&v.day?`${v.year} 年 ${v.month} 月 ${v.day} 日`:'_____年____月____日');
  if((v.title2||REWARD_TITLE2)!==REWARD_TITLE2&&head[1])rewardSetPara(doc,head[1],v.title2);
- if(v.notes!==REWARD_NOTES){const cell=xmlDirect(rows[1],'tc')[0],ps=xmlDirect(cell,'p'),tp=ps[1]||ps[0];ps.forEach(p=>cell.removeChild(p));
+ if(v.notes===REWARD_NOTES_ARTS){const cell=xmlDirect(rows[1],'tc')[0];const ts=xmlDesc(cell,'t');for(let k=0;k<ts.length;k++){if(ts[k].textContent.includes('學科'))ts[k].textContent=ts[k].textContent.replace('學科','術科');else if(ts[k].textContent.endsWith('學')&&ts[k+1]&&ts[k+1].textContent.startsWith('科')){ts[k].textContent=ts[k].textContent.slice(0,-1)+'術';}}}
+ else if(v.notes!==REWARD_NOTES){const cell=xmlDirect(rows[1],'tc')[0],ps=xmlDirect(cell,'p'),tp=ps[1]||ps[0];ps.forEach(p=>cell.removeChild(p));
   for(const line of String(v.notes||'').split(/\r?\n/)){const p=tp.cloneNode(true);rewardSetPara(doc,p,line);for(const r of xmlDirect(p,'r')){const pr=xmlDirect(r,'rPr')[0];if(pr)for(const k of ['b','bCs','color'])xmlDirect(pr,k).forEach(x=>pr.removeChild(x));}cell.appendChild(p);}
   if(!xmlDirect(cell,'p').length){const p=newW(doc,'p');cell.appendChild(p);}}
  const list=rewardFilled(v),base=3,blank=rows.length-base;
