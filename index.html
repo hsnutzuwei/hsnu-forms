@@ -686,6 +686,6 @@ function wordReward(doc){const v=model.reward,tbl=xmlDesc(doc,'tbl')[0];let rows
   if(/^3\.高一/.test(s)&&v.deadline12&&v.deadline12!=='116 年 1 月 5 日')rewardSetPara(doc,p,`3.高一、二老師請於${v.deadline12}前完成。`);}
  const list=rewardFilled(v),base=3,blank=rows.length-base;
  for(let k=blank;k<list.length;k++){const c=rows[rows.length-1].cloneNode(true);rows[rows.length-1].after(c);rows=xmlDirect(tbl,'tr');}
- list.forEach((r,i)=>{const cells=xmlDirect(rows[base+i],'tc');rewardRowValues(r,v).forEach((s,j)=>replaceCellDisplay(doc,cells[j],s,j===3?11:12));});}
+ list.forEach((r,i)=>{const cells=xmlDirect(rows[base+i],'tc');rewardRowValues(r,v).forEach((s,j)=>{const c=cells[j];replaceCellDisplay(doc,c,s,j===3?Math.max(8,Math.min(12,Math.floor(120/Math.max(1,[...String(s)].length)*2)/2)):14);const pr=xmlDirect(c,'tcPr')[0];if(pr&&!xmlDirect(pr,'vAlign')[0]){const va=newW(doc,'vAlign');va.setAttributeNS(WNS,'w:val','center');pr.appendChild(va);}const p=xmlDirect(c,'p')[0],ppr=p&&xmlDirect(p,'pPr')[0];if(ppr){const sp=newW(doc,'spacing');sp.setAttributeNS(WNS,'w:before','0');sp.setAttributeNS(WNS,'w:after','0');sp.setAttributeNS(WNS,'w:line','240');sp.setAttributeNS(WNS,'w:lineRule','auto');ppr.insertBefore(sp,ppr.firstChild);}});});}
 (()=>{let i=new Image();i.onload=()=>{imgs.reward=i;if(current==='reward')queuePaint();};i.src='data:image/png;base64,'+EMBED.rewardImg;})();
 </script></body></html>
