@@ -652,27 +652,26 @@ $('editor').addEventListener('click',e=>{const b=e.target.closest('[data-reward]
  else return;
  refreshEditor();queuePaint();});
 // 預覽：依原表單比例畫出第一頁（正式版面以 Word 為準）
-function paintRewardPreview(ctx){const v=model.reward,scale=ctx.canvas.width/FORMS.reward.pw,font='"DFKai-SB","標楷體","BiauKai","Noto Serif TC","PMingLiU",serif';
+function paintRewardPreview(ctx){const v=model.reward,scale=ctx.canvas.width/FORMS.reward.pw,font='"DFKai-SB","標楷體","BiauKai","TW-Kai","Noto Serif TC","PMingLiU",serif';
+ // 依學務處原檔的尺寸（點）：表寬 418、欄寬 57/56.4/58.8/133.8/112、標題 16 點行高 20、備註 14 點行高 19、每列 36
  const S=x=>x*scale;ctx.save();ctx.fillStyle='#fff';ctx.fillRect(0,0,ctx.canvas.width,ctx.canvas.height);
- const txt=(s,x,y,size=12,align='center',color='#000',bold=false,maxW)=>{s=String(s??'');if(!s)return;ctx.font=`${bold?'bold ':''}${S(size)}px ${font}`;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';if(maxW&&ctx.measureText(s).width>S(maxW)){ctx.font=`${bold?'bold ':''}${S(size*maxW/(ctx.measureText(s).width/scale))}px ${font}`;}ctx.fillText(s,S(x),S(y));};
- const L=90,R=508,xs=[L,147,203,261,395,R];ctx.strokeStyle='#000';ctx.lineWidth=S(.6);
- const line=(x1,y1,x2,y2)=>{ctx.beginPath();ctx.moveTo(S(x1),S(y1));ctx.lineTo(S(x2),S(y2));ctx.stroke();};
- const top=80,t1=190,t2=478,hh=36,rh=36;
- ctx.strokeRect(S(L),S(top),S(R-L),S(t1-top));line(L,t1+1.5,R,t1+1.5);
- txt(`國立臺灣師範大學附屬高級中學 ${v.schoolYear||'　'}學年度第${v.semester||'　'}學期`,(L+R)/2,top+24,13);
- txt('學科小老師獎勵表',(L+R)/2,top+56,13);
- txt(v.year&&v.month&&v.day?`${v.year} 年 ${v.month} 月 ${v.day} 日`:'_____年____月____日',R-6,top+90,11,'right');
- ctx.strokeRect(S(L),S(t1+1.5),S(R-L),S(t2-t1-1.5));
- const notes=['備註:','1.本表請由學科老師填寫完後，簽名後再送回學務處生輔組。',`2.高三老師請於${v.deadline3}前完成。`,`3.高一、二老師請於${v.deadline12}前完成。`,'4.輸入獎勵事由時，請輸入「擔任科目名稱＋小老師＋具體表現」','(ex:國文小老師表現優良)，請不要只有輸入:「小老師」表現優良','5.本單僅適用小老師獎勵，其他表現優良但非小老師的同學請填一','般獎勵表。'];
- notes.forEach((s,i)=>txt(s,L+8,t1+22+i*35.5,10.5,'left','#000',false,R-L-14));
- const list=rewardFilled(v),bottom=742,fit=Math.floor((bottom-t2-hh)/rh);
- const n=Math.min(Math.max(list.length,fit),fit),y1=t2+hh+n*rh;
- ctx.strokeRect(S(L),S(t2),S(R-L),S(y1-t2));xs.slice(1,-1).forEach(x=>line(x,t2,x,y1));
- for(let i=0;i<=n;i++)line(L,t2+hh+i*rh,R,t2+hh+i*rh);
- ['班級','座號','姓名','獎勵事由','獎勵種類'].forEach((s,j)=>txt(s,(xs[j]+xs[j+1])/2,t2+hh/2,11));
- list.slice(0,n).forEach((r,i)=>rewardRowValues(r,v).forEach((s,j)=>txt(s,(xs[j]+xs[j+1])/2,t2+hh+(i+.5)*rh,j===3?9:10.5,'center','#000',false,xs[j+1]-xs[j]-4)));
- if(list.length>n)txt(`（第 2 頁起還有 ${list.length-n} 位，下載 Word 可看到全部）`,(L+R)/2,y1+14,9,'center','#1f5f99');
- else txt('簽辦師長(蓋章或簽名):',L,y1+14,11,'left');
+ const txt=(s,x,y,size,align='center',color='#000',bold=false,maxW)=>{s=String(s??'');if(!s)return;ctx.font=`${bold?'bold ':''}${S(size)}px ${font}`;if(maxW&&ctx.measureText(s).width>S(maxW))ctx.font=`${bold?'bold ':''}${S(size*maxW/(ctx.measureText(s).width/scale))}px ${font}`;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(s,S(x),S(y));};
+ const rich=(parts,x,y,size,maxW)=>{ctx.font=`${S(size)}px ${font}`;let w=0;parts.forEach(([t,c,b])=>{ctx.font=`${b?'bold ':''}${S(size)}px ${font}`;w+=ctx.measureText(t).width;});const k=w>S(maxW)?S(maxW)/w:1;let cx=S(x);parts.forEach(([t,c,b])=>{ctx.font=`${b?'bold ':''}${S(size*k)}px ${font}`;ctx.fillStyle=c||'#000';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(t,cx,S(y));cx+=ctx.measureText(t).width;});};
+ const L=84.6,W=[57,56.4,58.8,133.8,111.95],xs=[L];W.forEach(w=>xs.push(xs.at(-1)+w));const R=xs.at(-1);
+ const line=(x1,y1,x2,y2,w=.5)=>{ctx.lineWidth=S(w);ctx.strokeStyle='#000';ctx.beginPath();ctx.moveTo(S(x1),S(y1));ctx.lineTo(S(x2),S(y2));ctx.stroke();};
+ const top=72,r0=top+62.3,r1=r0+8*19+4,hd=r1+36,rh=36;
+ txt(`國立臺灣師範大學附屬高級中學 ${v.schoolYear||'　'}學年度第${v.semester||'　'}學期`,(L+R)/2,top+11,16,'center','#000',false,R-L-8);
+ txt('學科小老師獎勵表',(L+R)/2,top+31,16);
+ txt(v.year&&v.month&&v.day?`${v.year} 年 ${v.month} 月 ${v.day} 日`:'_____年____月____日',R-5,top+51,14,'right');
+ const N=[[['備註:']],[['1.本表請由學科老師填寫完後，'],['簽名後','#e00000',true],['再送回學務處'],['生輔組','#e00000',true],['。']],[[`2.高三老師請於${v.deadline3}前完成。`]],[[`3.高一、二老師請於${v.deadline12}前完成。`]],[['4.輸入獎勵事由時，請輸入「擔任科目名稱＋小老師＋具體表現」']],[['(ex:國文小老師表現優良)'],['，請不要只有輸入:「小老師」',null,true],['表現優良']],[['5.'],['本單僅適用小老師獎勵',null,true],['，其他表現優良但非小老師的同學請填一']],[['般獎勵表。']]];
+ N.forEach((parts,i)=>rich(parts,L+5,r0+11.5+i*19,14,R-L-9));
+ const list=rewardFilled(v),bottom=770,fit=Math.floor((bottom-hd)/rh),n=Math.min(Math.max(list.length,11),fit),y1=hd+n*rh;
+ line(L,top,R,top);line(L,r0,R,r0,1.5);line(L,r1,R,r1,1.5);line(L,top,L,y1);line(R,top,R,y1);
+ for(let k=0;k<=n;k++)line(L,hd+k*rh,R,hd+k*rh);xs.slice(1,-1).forEach(x=>line(x,r1,x,y1));
+ ['班級','座號','姓名','獎勵事由','獎勵種類'].forEach((s,j)=>txt(s,(xs[j]+xs[j+1])/2,r1+11,14));
+ list.slice(0,n).forEach((r,i)=>rewardRowValues(r,v).forEach((s,j)=>txt(s,(xs[j]+xs[j+1])/2,hd+(i+.5)*rh,j===3?12:14,'center','#000',false,xs[j+1]-xs[j]-5)));
+ if(list.length>n)txt(`（第 2 頁起還有 ${list.length-n} 位，下載 Word 可看到全部）`,(L+R)/2,y1+14,10,'center','#1f5f99');
+ else txt('簽辦師長(蓋章或簽名):',L,y1+12,14,'left');
  ctx.restore();}
 // Word：直接改學務處原檔，只填入文字，表格與格式不動
 function rewardSetPara(doc,p,text){if(!p)return;const runs=xmlDirect(p,'r');const pr=runs[0]?xmlDirect(runs[0],'rPr')[0]:null;runs.forEach(r=>p.removeChild(r));const r=newW(doc,'r');if(pr)r.appendChild(pr.cloneNode(true));const t=newW(doc,'t');t.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');t.textContent=text;r.appendChild(t);p.appendChild(r);}
