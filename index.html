@@ -65,7 +65,7 @@ const FORMS={fieldtrip:{name:'校外教學參觀活動申請表',source:'fieldDo
 const TODAY=new Date();
 const rocNow=TODAY.getFullYear()-1911;
 const pad2=(n)=>String(n).padStart(2,'0');
-const initialField=()=>({className:'',subject:'',teacher:'',teacher2:'',place:'',purpose:'',purposeOther:'',year:String(rocNow),month:'',day:'',startHour:'',endHour:'',appYear:String(rocNow),appMonth:String(TODAY.getMonth()+1),appDay:String(TODAY.getDate()),periods:Array.from({length:9},()=>({adjust:'',schedule:''}))});
+const initialField=()=>({fontSize:'12',className:'',subject:'',teacher:'',teacher2:'',place:'',purpose:'',purposeOther:'',year:String(rocNow),month:'',day:'',startHour:'',endHour:'',appYear:String(rocNow),appMonth:String(TODAY.getMonth()+1),appDay:String(TODAY.getDate()),periods:Array.from({length:9},()=>({adjust:'',schedule:''}))});
 const initialGuest=()=>({reason:'',year:String(rocNow),month:'',day:'',startHour:'',startMinute:'',endHour:'',endMinute:'',carOwner:'',plate:'',weekday:''});
 const initialEntry=()=>({handlerName:'',handlerDate:'',supervisorName:'',supervisorDate:'',rows:Array.from({length:19},()=>({year:String(rocNow),month:'',day:'',name:'',plate:''}))});
 const initialCourse=()=>({schoolYear:'',semester:'',number:'',submitYear:String(rocNow),submitMonth:String(TODAY.getMonth()+1),submitDay:String(TODAY.getDate()),startYear:String(rocNow),endYear:String(rocNow),role:'專任教師',name:'',leaveType:'公假派代',leaveOther:'',startMonth:'',startDay:'',startHalf:'上',startHour:'',endMonth:'',endDay:'',endHalf:'下',endHour:'',totalDays:'',totalHours:'',delegate:'',isHomeroom:false,remark:'',rows:Array.from({length:10},()=>({className:'',subject:'',day:'',weekday:'',period:'',parttime:'',tutorial:'',newDay:'',newWeekday:'',newPeriod:'',substitute:'',selfPay:'',schoolPay:''}))});
@@ -88,13 +88,35 @@ function timeText(f,p){return f[p+'Hour']?(pad2(f[p+'Hour'])+':'+pad2(f[p+'Minut
 function fieldHourText(f,p){return f[p+'Hour']?pad2(f[p+'Hour']):'';}
 function yearWeek(f,p){return computedWeek(f[p+'Year'],f[p+'Month'],f[p+'Day']);}
 function block(title,content,subtitle=''){return `<section class="section"><h4>${enc(title)}${subtitle?`<small>${enc(subtitle)}</small>`:''}</h4>${content}</section>`;}
+// Field-trip text size and cell fitting, shared by the preview and the Word file.
+const FIELD_FONT_SIZES=[12,14,16];
+function fieldFontSize(f){const n=Number(f.fontSize);return FIELD_FONT_SIZES.includes(n)?n:12;}
+function fieldFit(values,width,height,want){
+ const strings=(Array.isArray(values)?values:[values]).map(v=>String(v??'').trim()).filter(Boolean);
+ if(!strings.length)return null;
+ let best=null;
+ for(let size=want;size>=6;size-=.5){
+  best=null;
+  for(const lead of [1.2,1.1]){
+   const line=Math.round(size*lead*20)/20,capacity=Math.max(1,Math.floor((height-2)/line)),columns=[];
+   for(const value of strings){const chars=[...value],step=Math.ceil(chars.length/Math.ceil(chars.length/capacity));for(let i=0;i<chars.length;i+=step)columns.push(chars.slice(i,i+step));}
+   if(!best||columns.length<best.columns.length)best={size,line,columns};
+  }
+  if(best.columns.length*size<=width-.5)break;
+ }
+ // The first name/column is on the right; keep a blank column between two when it fits.
+ const {size,line,columns}=best,gap=columns.length!==2?'':size*3<=width-6?'　':size*2.5<=width-.5?' ':'',count=Math.max(...columns.map(c=>c.length));
+ return {size,line,lines:Array.from({length:count},(_,i)=>columns.slice().reverse().map(c=>c[i]||(/^[ -~]+$/.test(c.join(''))?' ':'　')).join(gap))};
+}
+function fieldOtherSize(value,want){const n=[...String(value??'').replace(/\s/g,'')].length;return Math.min(want,Math.floor(165/Math.max(1,n)/1.2*2)/2);}
 function fieldEditor(){const f=model.fieldtrip;
+ const print=block('列印設定',`<div class="fields"><div class="formfield"><label for="fieldFontSize">填寫文字大小</label><select id="fieldFontSize" data-path="fontSize">${FIELD_FONT_SIZES.map(n=>`<option value="${n}" ${n===fieldFontSize(f)?'selected':''}>${n} pt</option>`).join('')}</select></div><div class="formfield"><label>紙張</label><div class="weekday"><strong>B4 橫式</strong>（25.7 × 36.4 公分）</div></div></div><div class="note">字數太多、格子放不下時，該格會自動縮小；星期與申請日期的空格較窄，最大 12 pt。列印時紙張請選 B4（JIS）、縮放 100%。</div>`);
  const meta=block('基本資料',`<div class="fields three">${input('班級','className',{ph:'例：1684',max:12})}${input('科目','subject',{ph:'例：美術',max:12})}${input('任課教師 1','teacher',{ph:'教師姓名',max:12})}${input('任課教師 2（選填）','teacher2',{ph:'第二位教師',max:12})}</div>`,'左右兩聯自動同步');
  const activity=block('活動內容',`<div class="fields">${input('活動地點','place',{ph:'例如：臺北市立美術館',full:true,max:36})}${dropdown('活動目的','purpose',['','參觀','訪問','研討會','實驗操作','相關環境教育','其他'])}${input('其他說明（選「其他」時填）','purposeOther',{max:20})}</div>`,'選擇目的後，列印表單中的方框會實心填黑');
  const date=block('校外教學日期與時間',`<div class="fields">${dateSelectors('','活動日期')}${hourSelectors('開始時間','start')}${hourSelectors('結束時間','end')}</div><div class="note">原表單的「上／下午」保留空白，印出後可以自行圈選；時間以 24 小時制填入。</div>`);
  const app=block('申請日期',`<div class="fields">${dateSelectors('app','申請日期（與活動日期分開）',{noWeek:true})}</div><div class="note">預設今天，也可以選其他日期；會填入左右兩聯的「申請日期」。</div>`);
  const schedule=block('當日課表與課程調整',`<div class="rowscroll"><table class="gridtable"><thead><tr><th>節次</th><th>當日課表（科目／課程）</th><th>課程調整狀況</th></tr></thead><tbody>${f.periods.map((r,i)=>`<tr><td>${i+1}</td><td><input aria-label="第${i+1}節當日課表" data-path="periods.${i}.schedule" maxlength="18" value="${enc(r.schedule)}" placeholder="例：美術"></td><td><input aria-label="第${i+1}節課程調整" data-path="periods.${i}.adjust" maxlength="18" value="${enc(r.adjust)}" placeholder="例如：調課、改期"></td></tr>`).join('')}</tbody></table></div><div class="note">被調課老師簽名、核章欄完全留白，供紙本簽名。第 4 節仍是正式課節，不視為中午休息。</div>`);
- return meta+activity+date+app+schedule;
+ return print+meta+activity+date+app+schedule;
 }
 function rocDateMs(roc,m,d){if(!roc||!m||!d)return NaN;return new Date(Number(roc)+1911,Number(m)-1,Number(d),12).getTime();}
 function courseDateOptions(){const v=model.course;let s=rocDateMs(v.startYear,v.startMonth,v.startDay),e=rocDateMs(v.endYear,v.endMonth,v.endDay);if(!Number.isFinite(s)||!Number.isFinite(e)||e<s)return [''];let days=[''];for(let d=s;d<=e&&days.length<65;d+=86400000){const t=new Date(d);days.push(pad2(t.getMonth()+1)+'/'+pad2(t.getDate()));}return days;}
@@ -177,43 +199,37 @@ function paintFieldTripPreview(ctx){
   }
   ctx.fillText(value,x*scale,y*scale);ctx.restore();
  }
- function cell(values,x,top,height,size,width){
-  const strings=(Array.isArray(values)?values:[values]).map(v=>String(v??'')).filter(Boolean);
-  if(!strings.length)return;
-  // Match the Word writer's vertical columns and line spacing, including long input.
-  const capacity=Math.max(1,Math.floor((height-4)/(size*1.2))),columns=[];
-  for(const value of strings){const chars=[...value];for(let i=0;i<chars.length;i+=capacity)columns.push(chars.slice(i,i+capacity));}
-  const count=Math.max(...columns.map(c=>c.length));
+ const size=fieldFontSize(f),small=Math.min(size,12);
+ function cell(values,x,top,height,width){
+  const fit=fieldFit(values,width,height,size);if(!fit)return;
   ctx.save();ctx.beginPath();ctx.rect((x-width/2)*scale,top*scale,width*scale,height*scale);ctx.clip();
-  for(let i=0;i<count;i++){
-   const line=columns.slice().reverse().map(c=>c[i]||'　').join(columns.length===2?'　':'');
-   text(line,x,top+1.4+size*.6+i*size*1.2,size,width-1);
-  }
+  fit.lines.forEach((line,i)=>text(line,x,top+1.4+fit.line*(i+.5),fit.size,width));
   ctx.restore();
  }
  const heights=[56.9,55.95,55.95,55.95,57.85,56.9,56.9,56.9,55.95];
  for(let copy=0;copy<2;copy++){
   const off=copy*479.6;
-  cell([f.teacher,f.teacher2],off+339.25,151.7,168.8,10,54.5);
-  cell(f.subject,off+394.275,151.7,168.8,10,55.55);
-  cell(f.className,off+440.725,151.7,168.8,10,37.35);
+  cell([f.teacher,f.teacher2],off+339.25,151.7,168.8,54.5);
+  cell(f.subject,off+394.275,151.7,168.8,55.55);
+  cell(f.className,off+440.725,151.7,168.8,37.35);
   let top=151.7;
   f.periods.slice(0,9).forEach((p,i)=>{
-   cell(p.adjust,off+219.625,top,heights[i],8,37.35);
-   cell(p.schedule,off+256.975,top,heights[i],8,37.35);top+=heights[i];
+   cell(p.adjust,off+219.625,top,heights[i],37.35);
+   cell(p.schedule,off+256.975,top,heights[i],37.35);top+=heights[i];
   });
-  cell(f.place,off+440.725,434.3,226.65,9,37.35);
+  cell(f.place,off+440.725,434.3,226.65,37.35);
   const dateCenter=copy?831.025:351.375,timeCenter=copy?807.775:328.175;
-  [f.year,f.month,f.day].forEach((v,i)=>text(v,dateCenter,[445.85,501.25,556.45][i],8.5,28.1));
-  text(fieldHourText(f,'start'),timeCenter,532.1,8.5,19.8);
-  text(fieldHourText(f,'end'),timeCenter,612.9,8.5,19.8);
-  text(computedWeek(f.year,f.month,f.day),copy?830.85:350.85,617.8,9,20);
+  [f.year,f.month,f.day].forEach((v,i)=>text(v,dateCenter,[445.85,501.25,556.45][i],size,28.1));
+  text(fieldHourText(f,'start'),timeCenter,532.1,size,19.8);
+  text(fieldHourText(f,'end'),timeCenter,612.9,size,19.8);
+  text(computedWeek(f.year,f.month,f.day),copy?830.85:350.85,617.8,small,20);
   const appX=copy?949.125:469.475,appTop=copy?580.1:583.1;
-  [f.appYear,f.appMonth,f.appDay].forEach((v,i)=>text(v,appX,appTop+i*28.8,8.5,19.75));
+  [f.appYear,f.appMonth,f.appDay].forEach((v,i)=>text(v,appX,appTop+i*28.8,small,19.75));
   const purpose={'參觀':[408.95,449.1],'訪問':[408.95,507.9],'研討會':[408.95,570.5],'實驗操作':[390.75,449.1],'相關環境教育':[390.75,549.6],'其他':[373.6,449.1]}[f.purpose];
   if(purpose){ctx.save();ctx.fillStyle='#000';ctx.fillRect((off+purpose[0]-4.1)*scale,(purpose[1]-4.1)*scale,8.2*scale,8.2*scale);ctx.restore();}
   if(f.purpose==='其他'){
-   [...String(f.purposeOther??'').replace(/\s/g,'')].forEach((c,i)=>text(c,off+373.6,494.2+i*8.4,7,19.2));
+   const other=fieldOtherSize(f.purposeOther,size);
+   [...String(f.purposeOther??'').replace(/\s/g,'')].forEach((c,i)=>text(c,off+373.6,490+other*1.2*(i+.5),other,19.2));
   }
  }
 }
@@ -326,27 +342,37 @@ function wordShape(doc,body,x,y,w,h,value,size=9,vertical=false){
 let FLOAT_INSERT_BEFORE=true;
 function floatingTable(doc,body,x,y,w,h,value,size=9,vertical=false){if(!String(value??'').trim())return;if(FLOAT_INSERT_BEFORE){wordShape(doc,body,x,y,w,h,value,size,vertical);return;}let tbl=newW(doc,'tbl');let pr=newW(doc,'tblPr');let tp=newW(doc,'tblpPr');for(let [k,v] of Object.entries({vertAnchor:'page',horzAnchor:'page',tblpX:String(Math.round(x*20)),tblpY:String(Math.round(y*20)),leftFromText:'0',rightFromText:'0',topFromText:'0',bottomFromText:'0'}))tp.setAttributeNS(WNS,'w:'+k,v);pr.appendChild(tp);let borders=newW(doc,'tblBorders');for(let side of ['top','bottom','left','right','insideH','insideV']){let e=newW(doc,side);e.setAttributeNS(WNS,'w:val','nil');borders.appendChild(e);}pr.appendChild(borders);tbl.appendChild(pr);let grid=newW(doc,'tblGrid'),gc=newW(doc,'gridCol');gc.setAttributeNS(WNS,'w:w',String(Math.round(w*20)));grid.appendChild(gc);tbl.appendChild(grid);let tr=newW(doc,'tr'),trpr=newW(doc,'trPr'),rh=newW(doc,'trHeight');rh.setAttributeNS(WNS,'w:val',String(Math.round(h*20)));rh.setAttributeNS(WNS,'w:hRule','exact');trpr.appendChild(rh);tr.appendChild(trpr);let tc=newW(doc,'tc'),tcpr=newW(doc,'tcPr'),tcw=newW(doc,'tcW');tcw.setAttributeNS(WNS,'w:type','dxa');tcw.setAttributeNS(WNS,'w:w',String(Math.round(w*20)));tcpr.appendChild(tcw);let mar=newW(doc,'tcMar');for(let side of ['top','bottom','left','right']){let e=newW(doc,side);e.setAttributeNS(WNS,'w:w','0');e.setAttributeNS(WNS,'w:type','dxa');mar.appendChild(e);}tcpr.appendChild(mar);tc.appendChild(tcpr);let p=newW(doc,'p');tc.appendChild(p);addTextToCell(doc,tc,value,vertical,size);tr.appendChild(tc);tbl.appendChild(tr);let sect=xmlDirect(body,'sectPr')[0];let main=FLOAT_INSERT_BEFORE?xmlDirect(body,'tbl').find(x=>!xmlDesc(x,'tblpPr').length):null;body.insertBefore(tbl,main||sect||null);}
 // Field-trip only: fill original editable cells and align numeric slots to their labels.
-function fieldTripCell(doc,tc,values,size=10){
+function fieldExactLine(doc,pp,line){
+ let e=xmlDirect(pp,'spacing')[0];
+ // Schema order: spacing must precede ind/jc/rPr or Word may reject the paragraph.
+ if(!e){e=newW(doc,'spacing');pp.insertBefore(e,[...pp.childNodes].find(x=>['ind','contextualSpacing','mirrorIndents','jc','textDirection','textAlignment','outlineLvl','rPr'].includes(x.localName))||null);}
+ for(const [k,v] of Object.entries({before:'0',after:'0',line:String(Math.round(line*20)),lineRule:'exact'}))e.setAttributeNS(WNS,'w:'+k,v);
+}
+function fieldTripCell(doc,tc,values,want){
  if(!tc)return;
- const rows=xmlDesc(tc.parentNode,'trHeight'),height=rows[0]?Number(rows[0].getAttributeNS(WNS,'val'))/20:160;
- const strings=(Array.isArray(values)?values:[values]).map(v=>String(v??'')).filter(Boolean);
- if(!strings.length)return;
- const capacity=Math.max(1,Math.floor((height-4)/(size*1.2)));
- const columns=[];
- for(const value of strings){const chars=[...value];for(let i=0;i<chars.length;i+=capacity)columns.push(chars.slice(i,i+capacity));}
- const count=Math.max(...columns.map(c=>c.length));
- // Each name occupies its own vertical column, with the first name on the right.
- const lines=Array.from({length:count},(_,i)=>columns.slice().reverse().map(c=>c[i]||'　').join(columns.length===2?'　':''));
+ const row=tc.parentNode,rows=xmlDesc(row,'trHeight'),height=rows[0]?Number(rows[0].getAttributeNS(WNS,'val'))/20:160;
+ const grid=xmlDirect(xmlDirect(row.parentNode,'tblGrid')[0],'gridCol')[xmlDirect(row,'tc').indexOf(tc)];
+ const fit=fieldFit(values,Number(grid.getAttributeNS(WNS,'w'))/20,height,want);if(!fit)return;
+ const {size,line,lines}=fit;
  const pr=xmlDirect(tc,'tcPr')[0];
  let mar=xmlDirect(pr,'tcMar')[0];if(!mar){mar=newW(doc,'tcMar');pr.appendChild(mar);}
  for(const side of ['left','right']){let e=xmlDirect(mar,side)[0];if(!e){e=newW(doc,side);mar.appendChild(e);}e.setAttributeNS(WNS,'w:w','0');e.setAttributeNS(WNS,'w:type','dxa');}
  let p=xmlDirect(tc,'p')[0],pp=xmlDirect(p,'pPr')[0];if(!pp){pp=newW(doc,'pPr');p.insertBefore(pp,p.firstChild);}
  let jc=xmlDirect(pp,'jc')[0];if(!jc){jc=newW(doc,'jc');pp.appendChild(jc);}jc.setAttributeNS(WNS,'w:val','center');
- let spacing=xmlDirect(pp,'spacing')[0];if(!spacing){spacing=newW(doc,'spacing');pp.appendChild(spacing);}spacing.setAttributeNS(WNS,'w:before','0');spacing.setAttributeNS(WNS,'w:after','0');spacing.setAttributeNS(WNS,'w:line',String(Math.round(size*24)));spacing.setAttributeNS(WNS,'w:lineRule','exact');
- lines.forEach((line,i)=>{if(i){const r=newW(doc,'r');r.appendChild(newW(doc,'br'));p.appendChild(r);}addTextToCell(doc,tc,line,false,size);});
+ fieldExactLine(doc,pp,line);
+ lines.forEach((value,i)=>{if(i){const r=newW(doc,'r');r.appendChild(newW(doc,'br'));p.appendChild(r);}addTextToCell(doc,tc,value,false,size);});
+}
+// One-line date/hour slots: the line is exactly the row, so larger text cannot grow it.
+function fieldTripSlot(doc,tc,value,size){
+ if(!value)return;addTextToCell(doc,tc,value,false,size);
+ const p=xmlDirect(tc,'p')[0];let pp=xmlDirect(p,'pPr')[0];if(!pp){pp=newW(doc,'pPr');p.insertBefore(pp,p.firstChild);}
+ fieldExactLine(doc,pp,Number(xmlDesc(tc.parentNode,'trHeight')[0].getAttributeNS(WNS,'val'))/20);
 }
 function wordFieldTrip(doc){
- const f=model.fieldtrip,tables=xmlDesc(doc,'tbl');
+ const f=model.fieldtrip,tables=xmlDesc(doc,'tbl'),size=fieldFontSize(f),small=Math.min(size,12);
+ // The original custom page is 0.8 mm off JIS B4. Use Word's real B4 paper (code 12), landscape.
+ const page=xmlDesc(doc,'pgSz')[0];
+ for(const [k,v] of Object.entries({w:'20639',h:'14572',orient:'landscape',code:'12'}))page.setAttributeNS(WNS,'w:'+k,v);
  // Word anchors floating tables at the text edge. Override inherited table
  // margins too, so their cell centers match the original drawn grid.
  for(const table of tables){const pr=xmlDirect(table,'tblPr')[0];let mar=xmlDirect(pr,'tblCellMar')[0];if(!mar){mar=newW(doc,'tblCellMar');pr.appendChild(mar);}for(const side of ['left','right']){let e=xmlDirect(mar,side)[0];if(!e){e=newW(doc,side);mar.appendChild(e);}e.setAttributeNS(WNS,'w:w','0');e.setAttributeNS(WNS,'w:type','dxa');}}
@@ -354,19 +380,19 @@ function wordFieldTrip(doc){
  const cell=(table,row,col)=>xmlDirect(xmlDirect(tables[table],'tr')[row],'tc')[col];
  for(let copy=0;copy<2;copy++){
   const base=copy*4;
-  f.periods.slice(0,9).forEach((p,i)=>{fieldTripCell(doc,cell(base,i,1),p.adjust,8);fieldTripCell(doc,cell(base,i,2),p.schedule,8);});
+  f.periods.slice(0,9).forEach((p,i)=>{fieldTripCell(doc,cell(base,i,1),p.adjust,size);fieldTripCell(doc,cell(base,i,2),p.schedule,size);});
   // Column zero of the timetable is the handwritten signature column: leave it empty.
-  fieldTripCell(doc,cell(base+1,0,0),[f.teacher,f.teacher2],10);
-  fieldTripCell(doc,cell(base+1,0,1),f.subject,10);
-  fieldTripCell(doc,cell(base+1,0,2),f.className,10);
-  fieldTripCell(doc,cell(base+3,0,0),f.place,9);
+  fieldTripCell(doc,cell(base+1,0,0),[f.teacher,f.teacher2],size);
+  fieldTripCell(doc,cell(base+1,0,1),f.subject,size);
+  fieldTripCell(doc,cell(base+1,0,2),f.className,size);
+  fieldTripCell(doc,cell(base+3,0,0),f.place,size);
   [f.year,f.month,f.day,fieldHourText(f,'start'),fieldHourText(f,'end')].forEach((v,i)=>{
    const index=8+copy*5+i,table=tables[index],pos=xmlDesc(table,'tblpPr')[0];
    // Centers of the original 年/月/日 and 時 textboxes, in page points.
    const center=(i<3?(copy?831.025:351.375):(copy?807.775:328.175));
    const width=Number(xmlDirect(xmlDirect(table,'tblGrid')[0],'gridCol')[0].getAttributeNS(WNS,'w'));
    pos.setAttributeNS(WNS,'w:tblpX',String(Math.round(center*20-width/2)));
-   addToTable(doc,index,0,0,v,false,8.5);
+   fieldTripSlot(doc,cell(index,0,0),v,size);
   });
  }
  // Update both DrawingML and VML representations of the original textboxes.
@@ -375,18 +401,25 @@ function wordFieldTrip(doc){
   if(f.purpose&&text==='□'+f.purpose){const box=texts.find(t=>t.textContent.includes('□'));if(box)box.textContent=box.textContent.replace('□','■');}
   if(text==='︵週︶'){
    const p=xmlDesc(shape,'p')[2],temp=newW(doc,'tc');
-   if(p){temp.appendChild(p.cloneNode(true));addTextToCell(doc,temp,computedWeek(f.year,f.month,f.day),false,9);p.parentNode.replaceChild(temp.firstChild,p);}
+   if(p){temp.appendChild(p.cloneNode(true));addTextToCell(doc,temp,computedWeek(f.year,f.month,f.day),false,small);
+    // Borrow height from the spare blank line below; the total stays 20.9 pt.
+    const next=xmlDesc(shape,'p')[3];fieldExactLine(doc,xmlDirect(temp.firstChild,'pPr')[0],14.4);if(next)fieldExactLine(doc,xmlDirect(next,'pPr')[0],6.5);
+    p.parentNode.replaceChild(temp.firstChild,p);}
   }
   if(text==='申請日期：　年　月　日'){
    const blanks=texts.filter(t=>t.textContent==='　');
    [f.appYear,f.appMonth,f.appDay].forEach((v,i)=>{if(blanks[i]&&v)blanks[i].textContent=String(v);});
    // Keep all original line breaks, labels and textbox dimensions.
-   for(const t of blanks){const r=t.parentNode;let pr=xmlDirect(r,'rPr')[0];let sz=xmlDirect(pr,'sz')[0];if(sz)sz.setAttributeNS(WNS,'w:val','17');}
+   for(const t of blanks){const r=t.parentNode;let pr=xmlDirect(r,'rPr')[0];let sz=xmlDirect(pr,'sz')[0];if(sz)sz.setAttributeNS(WNS,'w:val',String(small*2));}
   }
  }
  if(f.purpose==='其他'&&f.purposeOther){
   const b=xmlDesc(doc,'body')[0];
-  for(let copy=0;copy<2;copy++)wordShape(doc,b,364+copy*479.6,490,19.2,165,f.purposeOther,7,true);
+  const other=fieldOtherSize(f.purposeOther,size);
+  for(let copy=0;copy<2;copy++){
+   wordShape(doc,b,364+copy*479.6,490,19.2,165,f.purposeOther,other,true);
+   fieldExactLine(doc,xmlDesc(xmlDirect(b,'p')[0].lastChild,'pPr')[0],other*1.2);
+  }
  }
 }
 function setRunText(doc,paragraph,index,value,size){const r=xmlDirect(paragraph,'r')[index];if(!r)return;let text=xmlDesc(r,'t')[0];if(!text){text=newW(doc,'t');r.appendChild(text);}text.textContent=String(value);text.setAttributeNS('http://www.w3.org/XML/1998/namespace','xml:space','preserve');if(size){let rp=xmlDirect(r,'rPr')[0];if(!rp){rp=newW(doc,'rPr');r.insertBefore(rp,r.firstChild);}let sz=xmlDirect(rp,'sz')[0];if(!sz){sz=newW(doc,'sz');rp.appendChild(sz);}sz.setAttributeNS(WNS,'w:val',String(Math.round(size*2)));}}

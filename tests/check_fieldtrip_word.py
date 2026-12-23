@@ -35,6 +35,10 @@ def export(page, path):
 def text(node):
     return ''.join(node.xpath('.//w:t/text()', namespaces=NS))
 
+def assert_b4(doc):
+    size = doc.find('.//w:pgSz', NS)
+    assert {k: size.get(f'{{{W}}}{k}') for k in ('w', 'h', 'orient', 'code')} == {'w': '20639', 'h': '14572', 'orient': 'landscape', 'code': '12'}
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--browser')
@@ -48,6 +52,9 @@ def main():
     baseline = subprocess.check_output(['git', 'show', f'{args.baseline_ref}:index.html'], cwd=repo).decode()
     # Only the fieldtrip template and fieldtrip export functions may differ.
     def unrelated(s):
+        s = s.replace("({fontSize:'12',className:''", "({className:''")
+        start = s.index('// Field-trip text size') if '// Field-trip text size' in s else s.index('function fieldEditor(){')
+        s = s[:start] + s[s.index('function rocDateMs(', start):]
         start = s.index('// Field-trip preview only.') if '// Field-trip preview only.' in s else s.index('function painter(')
         s = s[:start] + s[s.index('function paint(){', start):]
         s = re.sub(r'(fieldDoc["\']?\s*:\s*["\'])[^"\']+', r'\1TEMPLATE', s, count=1)
@@ -78,7 +85,16 @@ def main():
         # Identical paired cells, including teacher columns, timetable and date/time.
         for left, right in [(i,i+4) for i in range(4)] + [(i,i+5) for i in range(8,13)]:
             assert text(tables[left]) == text(tables[right])
-        assert sample.find('.//w:pgSz', NS).attrib == original.find('.//w:pgSz', NS).attrib
+        assert_b4(sample)
+        # Every selectable size reaches the Word cells, and old drafts without a size use 12 pt.
+        for size in ('12', '14', '16'):
+            fill(page, {'fontSize': size})
+            sized = export(page, out / f'size-{size}.docx')
+            assert_b4(sized)
+            cell = sized.findall('.//w:tbl', NS)[1]
+            assert set(cell.xpath('.//w:r[w:t]/w:rPr/w:sz/@w:val', namespaces=NS)) == {str(int(size) * 2)}
+        page.evaluate('delete model.fieldtrip.fontSize; refreshEditor()')
+        assert page.locator('[data-path="fontSize"]').input_value() == '12'
         assert len(sample.findall('.//{urn:schemas-microsoft-com:vml}shape')) == len(original.findall('.//{urn:schemas-microsoft-com:vml}shape'))
         weekdays = [x for x in sample.findall('.//w:txbxContent', NS) if text(x).startswith('︵週')]
         assert weekdays and all('四' in text(x) for x in weekdays)
@@ -119,7 +135,7 @@ def main():
             assert all(a.read(k) == b.read(k) for k in a.namelist()), form
         assert 'https://hsnu-campus-map.vercel.app/' in source
         browser.close()
-    print('PASS: real UI downloads; paired data; blank signatures; original page size; all purposes; draft roundtrip; unrelated source and three DOCX packages unchanged.')
+    print('PASS: real UI downloads; paired data; blank signatures; JIS B4 landscape; 12/14/16 pt; all purposes; draft roundtrip; unrelated source and three DOCX packages unchanged.')
     print('Render template.docx, sample.docx and purpose-6.docx for visual acceptance.')
 
 if __name__ == '__main__':
