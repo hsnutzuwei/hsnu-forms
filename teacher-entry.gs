@@ -10,6 +10,8 @@ const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingm
 const ROLE_OPTIONS = ['校友','校外人士','校外師生','校內學生','校內教師'];
 const EXTERNAL = ['校友','校外人士','校外師生'];
 const PAGE_SIZE = 19;
+// Install-time setting: user pastes the Drive folder ID (not a password).
+const STORAGE_FOLDER_ID = '';
 
 function guard_() {
   const active = Session.getActiveUser().getEmail();
@@ -21,6 +23,14 @@ function clean_(value,n,label) {
   const s=text_(value).replace(/[\r\n]+/g,' ');
   if ([...s].length>n) throw Error(label+'超過 '+n+' 字');
   return s;
+}
+function privateFolder_(id) {
+  if(!id)throw Error('尚未設定雲端資料夾，請在 Code.gs 的 STORAGE_FOLDER_ID 貼入資料夾 ID。');
+  const f=DriveApp.getFolderById(id);
+  const owner=Session.getEffectiveUser().getEmail().toLowerCase();
+  const other=[...f.getEditors(),...f.getViewers()].some(u=>String(u.getEmail()||'').toLowerCase()!==owner);
+  if (f.getSharingAccess()!==DriveApp.Access.PRIVATE || other || String(f.getOwner()?.getEmail()||'').toLowerCase()!==owner) throw Error('資料夾並非僅管理帳戶所有，請確認分享權限後再操作。');
+  return f;
 }
 function date_(slot) {
   const m=text_(slot).match(/^(\d{4})-(\d\d)-(\d\d)(?:\s|$)/);
@@ -43,7 +53,7 @@ function doGet() {
 }
 function listActivities(){
   guard_();
-  return events_().map(e=>({id:e.id,title:e.title,slots:e.slots,created:e.created,formUrl:e.formUrl,editUrl:e.editUrl,sheetUrl:e.sheetUrl}));
+  return events_().map(e=>({id:e.id,title:e.title,slots:e.slots,created:e.created,formUrl:e.formUrl,editUrl:e.editUrl,sheetUrl:e.sheetUrl,folderUrl:e.folderUrl}));
 }
 function createActivity(input) {
   guard_();
@@ -58,6 +68,7 @@ function createActivity(input) {
   if(detail.length>1500)throw Error('活動說明最多 1500 字。');
   const lock=LockService.getUserLock(); lock.waitLock(25000);
   try {
+    const parent=privateFolder_(STORAGE_FOLDER_ID);
     const list=events_();
     if(list.length>=80)throw Error('活動設定已達 80 筆，請先另建管理專案保存後續活動。');
     const event={id:Utilities.getUuid(),title,slots,location,created:new Date().toISOString(),fields:{},mixed:!!input.mixed};
@@ -71,6 +82,9 @@ function createActivity(input) {
       '填寫不代表已獲准入校，實際依校方審核及公告為準。'
     ].filter(Boolean).join('\n\n'));
     form.setLimitOneResponsePerUser(true).setCollectEmail(false).setPublishingSummary(false).setAllowResponseEdits(false).setConfirmationMessage('已收到報名。入校仍須經學校程序確認。');
+    const folder=parent.createFolder(title+'｜'+date_(slots[0]).iso);
+    event.folderId=folder.getId();event.folderUrl=folder.getUrl();
+    DriveApp.getFileById(event.formId).moveTo(folder);
     event.fields.name=form.addTextItem().setTitle('姓名').setRequired(true).getId();
     if(event.mixed)event.fields.identity=form.addMultipleChoiceItem().setTitle('參加者身分').setChoiceValues(ROLE_OPTIONS).setRequired(true).getId();
     if(input.phone)event.fields.phone=form.addTextItem().setTitle('聯絡電話（供活動必要聯繫）').setRequired(false).getId();
@@ -78,11 +92,12 @@ function createActivity(input) {
     event.fields.plate=form.addTextItem().setTitle('備註／車號（選填）').setHelpText('不超過 25 字；不開車可留白。填寫車號不等於已核准停車。').setRequired(false).getId();
     const spreadsheet=SpreadsheetApp.create('師大附中美術班｜'+title+' 報名回覆');
     event.sheetId=spreadsheet.getId(); event.sheetUrl=spreadsheet.getUrl();
+    DriveApp.getFileById(event.sheetId).moveTo(folder);
     form.setDestination(FormApp.DestinationType.SPREADSHEET,event.sheetId);
     form.setPublished(true);form.setAcceptingResponses(true);
     event.formUrl=form.getPublishedUrl();
     PropertiesService.getUserProperties().setProperty(EVENT_KEY+event.id,JSON.stringify(event));
-    return {id:event.id,title:event.title,formUrl:event.formUrl,editUrl:event.editUrl,sheetUrl:event.sheetUrl};
+    return {id:event.id,title:event.title,formUrl:event.formUrl,editUrl:event.editUrl,sheetUrl:event.sheetUrl,folderUrl:event.folderUrl};
   } finally {lock.releaseLock();}
 }
 function getRows_(event,responses) {
@@ -118,6 +133,7 @@ function getRows_(event,responses) {
 function previewActivity(id){
   guard_();
   const event=event_(id);
+  privateFolder_(STORAGE_FOLDER_ID);privateFolder_(event.folderId);
   return getRows_(event,FormApp.openById(event.formId).getResponses());
 }
 function setActivityOpen(id,open){
@@ -173,6 +189,8 @@ function word_(rows,name){
 }
 function exportActivity(id,keys){
   guard_();const event=event_(id);
+  const folder=privateFolder_(event.folderId);
+  privateFolder_(STORAGE_FOLDER_ID);
   const p=getRows_(event,FormApp.openById(event.formId).getResponses());
   if(p.issues.length)throw Error('有問題的報名資料，請先在 Google 表單核對：'+p.issues.join('；'));
   if(!Array.isArray(keys)||!keys.length)throw Error('請先選取入校名單');
@@ -180,13 +198,16 @@ function exportActivity(id,keys){
   if(rows.length!==wanted.size)throw Error('名單已變動，請重新整理後核對');
   const title=event.title.replace(/[\\/:*?"<>|]/g,'_').slice(0,60);
   const docs=[];for(let i=0;i<rows.length;i+=PAGE_SIZE)docs.push(word_(rows.slice(i,i+PAGE_SIZE),title+'_入校申請_'+(i/PAGE_SIZE+1)+'.docx'));
+  const stamp=Utilities.formatDate(new Date(),'Asia/Taipei','yyyyMMdd_HHmmss');
+  const exportFolder=folder.createFolder('入校申請_Word_'+stamp);
+  for(const doc of docs)exportFolder.createFile(doc.copyBlob());
   const blob=docs.length===1?docs[0]:Utilities.zip(docs,title+'_入校申請_共'+docs.length+'張.zip');
-  return {filename:blob.getName(),mime:blob.getContentType(),base64:Utilities.base64Encode(blob.getBytes()),count:rows.length};
+  return {filename:blob.getName(),mime:blob.getContentType(),base64:Utilities.base64Encode(blob.getBytes()),count:rows.length,folderUrl:exportFolder.getUrl()};
 }
 const HTML = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base target="_blank"><style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6f8;color:#19364a;font:15px/1.6 system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif}header{padding:22px 24px;background:#183149;color:#fff}header h1{font-size:21px;margin:0}header p{margin:5px 0 0;font-size:12px;color:#d7e7ef}main{max-width:1000px;margin:auto;padding:20px}.card{background:#fff;border:1px solid #d9e2e9;border-radius:13px;padding:20px;margin:0 0 18px}h2{font-size:18px;margin:0 0 15px}label{display:block;font-weight:650;font-size:13px;margin:10px 0 5px}input,textarea,select{font:inherit;width:100%;padding:10px;border:1px solid #c6d3da;border-radius:7px}textarea{min-height:80px}button,a.button{display:inline-block;font:inherit;font-weight:650;color:#fff;background:#236b89;border:none;border-radius:8px;padding:10px 15px;cursor:pointer;text-decoration:none}button.secondary,a.button.secondary{background:#eaf1f5;color:#244b60}button:disabled{opacity:.45;cursor:not-allowed}input[type=checkbox]{width:auto;margin-right:8px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.note{color:#60768a;font-size:13px}.error{color:#a22c28;white-space:pre-wrap}.ok{color:#256b4f}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:8px;border-bottom:1px solid #e2e9ed;overflow-wrap:anywhere}th{background:#eaf1f5;position:sticky;top:0}.table{max-height:360px;overflow:auto}.hidden{display:none}a{color:#236b89}button{margin-top:6px}#events button{display:block;width:100%;text-align:left;margin:7px 0}
 </style></head><body><header><h1>師大附中美術班｜教師專用</h1><p>活動報名與入校名單 · 限部署者 Google 帳戶</p></header><main>
-<div class="card"><h2>新增活動</h2><form id="maker"><label for="title">活動名稱</label><input id="title" required placeholder="例如：段沐講座｜從水墨到新媒體"><label for="location">地點</label><input id="location" placeholder="美術三教室"><label for="slots">開放日期及時間（每行一個，以西元日期開頭）</label><textarea id="slots" required placeholder="2027-01-11 14:00–16:00"></textarea><label for="detail">活動說明、報名期限</label><textarea id="detail" placeholder="例如：請於活動前兩天完成報名"></textarea><label><input id="mixed" type="checkbox">同時開放校內師生報名（產出 Word 時會排除校內師生）</label><label><input id="phone" type="checkbox">收集聯絡電話（選填，不輸出至入校 Word）</label><p class="note">外部參加者須登入 Google 帳戶，每帳戶每一活動限填一份。不收集 Email；如需聯絡請勾選電話。報名回覆保存在你的私人 Google Drive。</p><button id="create">建立 Google 報名表與回覆試算表</button></form>
+<div class="card"><h2>新增活動</h2><form id="maker"><label for="title">活動名稱</label><input id="title" required placeholder="例如：段沐講座｜從水墨到新媒體"><label for="location">地點</label><input id="location" placeholder="美術三教室"><label for="slots">開放日期及時間（每行一個，以西元日期開頭）</label><textarea id="slots" required placeholder="2027-01-11 14:00–16:00"></textarea><label for="detail">活動說明、報名期限</label><textarea id="detail" placeholder="例如：請於活動前兩天完成報名"></textarea><label><input id="mixed" type="checkbox">同時開放校內師生報名（產出 Word 時會排除校內師生）</label><label><input id="phone" type="checkbox">收集聯絡電話（選填，不輸出至入校 Word）</label><p class="note">外部參加者須登入 Google 帳戶，每帳戶每一活動限填一份。不收集 Email；如需聯絡請勾選電話。報名表、回覆與 Word 會集中保存在你設定的私人 Google Drive 資料夾。</p><button id="create">建立 Google 報名表與回覆試算表</button></form>
 <div id="message" role="status"></div></div><div class="card"><h2>已建立活動</h2><button id="refresh" class="secondary">重新整理</button><div id="events"></div></div>
 <div id="detailCard" class="card hidden"><h2 id="eventTitle"></h2><div id="links" class="row"></div><p class="note">分享前請在 Google 表單的發布管理確認「任何知道連結的人」皆可回覆。校外 Google 帳戶可報名、教師資料後台不可公開。</p><div class="row"><button id="load">讀取最新名單</button><button id="close" class="secondary">停止接受報名</button><button id="reopen" class="secondary">重新開放報名</button></div><div id="preview"></div><div class="row"><button id="export" disabled>下載已選入校申請 Word</button><button id="selectAll" class="secondary">全選</button><button id="selectNone" class="secondary">取消全選</button></div><p id="downloadInfo" class="note"></p></div>
 </main><script>
@@ -196,7 +217,7 @@ function run(method,...args){return new Promise((yes,no)=>google.script.run.with
 async function safe(btn,fn){btn.disabled=true;try{await fn()}catch(e){say(e.message,true)}finally{btn.disabled=false;}}
 function link(label,url){const a=document.createElement('a');a.className='button secondary';a.href=url;a.rel='noopener noreferrer';a.textContent=label;return a;}
 async function list(){const data=await run('listActivities');const el=$('events');el.replaceChildren();if(!data.length)el.textContent='尚無活動';data.forEach(x=>{const b=document.createElement('button');b.className='secondary';b.textContent=x.title+' ｜ '+x.slots[0];b.onclick=()=>choose(x);el.append(b);});}
-function choose(x){event=x;preview=null;selected=new Set();$('eventTitle').textContent=x.title;$('detailCard').classList.remove('hidden');$('links').replaceChildren(link('公開報名連結',x.formUrl),link('編輯 Google 表單',x.editUrl),link('私人回覆試算表',x.sheetUrl));$('preview').replaceChildren();$('export').disabled=true;$('downloadInfo').textContent='點選讀取最新名單。';}
+function choose(x){event=x;preview=null;selected=new Set();$('eventTitle').textContent=x.title;$('detailCard').classList.remove('hidden');$('links').replaceChildren(link('公開報名連結',x.formUrl),link('編輯 Google 表單',x.editUrl),link('私人回覆試算表',x.sheetUrl));if(x.folderUrl)$('links').append(link('活動資料夾',x.folderUrl));$('preview').replaceChildren();$('export').disabled=true;$('downloadInfo').textContent='點選讀取最新名單。';}
 function render(){const box=$('preview');box.replaceChildren();if(!preview)return;const p=document.createElement('p');p.textContent='共 '+preview.responseCount+' 份回覆；排除校內 '+preview.inside+' 份；入校 '+preview.rows.length+' 人次。';box.append(p);for(const [label,items] of [['請先修正',preview.issues],['同名同日（請核對）',preview.duplicates]])if(items.length){const a=document.createElement('p');a.className='error';a.textContent=label+'：'+items.join('；');box.append(a);}const scroll=document.createElement('div');scroll.className='table';const table=document.createElement('table'),tr=document.createElement('tr');['選取','日期（民國）','姓名','備註／車號','身分'].forEach(s=>{const th=document.createElement('th');th.textContent=s;tr.append(th)});table.append(tr);
 preview.rows.forEach(r=>{const tr=document.createElement('tr'),td=document.createElement('td'),c=document.createElement('input');c.type='checkbox';c.checked=selected.has(r.key);c.setAttribute('aria-label','選取 '+r.name+' '+r.date);c.onchange=()=>{c.checked?selected.add(r.key):selected.delete(r.key);count()};td.append(c);tr.append(td);[r.date,r.name,r.note,r.role].forEach(s=>{const x=document.createElement('td');x.textContent=s;tr.append(x)});table.append(tr)});scroll.append(table);box.append(scroll);count();}
 function count(){$('export').disabled=!selected.size||!!preview?.issues.length;$('downloadInfo').textContent='已選 '+selected.size+' 人次，預計 '+Math.ceil(selected.size/19)+' 張。每張 19 列；超過會產生 ZIP，不截斷。';}
@@ -207,7 +228,7 @@ $('selectAll').onclick=()=>{if(preview){selected=new Set(preview.rows.map(r=>r.k
 $('selectNone').onclick=()=>{selected.clear();render()};
 $('close').onclick=()=>{if(event&&confirm('確認停止這場活動接受報名？'))safe($('close'),async()=>{const open=await run('setActivityOpen',event.id,false);say(open?'未能停止':'已停止接受報名');})};
 $('reopen').onclick=()=>{if(event&&confirm('確認重新開放這場活動？'))safe($('reopen'),async()=>{const open=await run('setActivityOpen',event.id,true);say(open?'已重新開放報名':'未能重新開放');})};
-$('export').onclick=()=>safe($('export'),async()=>{const out=await run('exportActivity',event.id,[...selected]);const bytes=Uint8Array.from(atob(out.base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:out.mime}));const a=document.createElement('a');a.href=url;a.download=out.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);say('已產生 '+out.count+' 人次的名單，請核對 Word 版面後送件。');});
+$('export').onclick=()=>safe($('export'),async()=>{const out=await run('exportActivity',event.id,[...selected]);const bytes=Uint8Array.from(atob(out.base64),c=>c.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:out.mime}));const a=document.createElement('a');a.href=url;a.download=out.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);say('已產生 '+out.count+' 人次的名單，已備份於活動的私人資料夾。請核對 Word 版面後送件。');});
 list().catch(e=>say(e.message,true));
 </script></body></html>`;
 
